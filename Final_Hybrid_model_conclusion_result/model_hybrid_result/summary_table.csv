@@ -1,0 +1,27 @@
+=== OVERALL METRICS ===
+Metric,Value
+Overall Accuracy (%),99.6875
+Macro Precision (%),99.7416
+Macro Recall (%),99.7778
+Macro F1-Score (%),99.7570
+Weighted Precision (%),99.6948
+Weighted Recall (%),99.6875
+Weighted F1-Score (%),99.6878
+Cohen's Kappa,0.9965
+Matthews Corr. Coeff.,0.9965
+Cross-Entropy Loss,0.0664
+Macro ROC-AUC,0.9998
+Micro ROC-AUC,0.9988
+Micro Avg. Precision,0.9956
+
+=== PER-CLASS METRICS ===
+Class,Precision,Recall,F1-Score,Support
+Alternaria leaf spot,1.0000,1.0000,1.0000,30.0
+Brown spot,1.0000,1.0000,1.0000,28.0
+Frogeye leaf spot,1.0000,1.0000,1.0000,38.0
+Grey spot,1.0000,1.0000,1.0000,25.0
+Healthy,1.0000,1.0000,1.0000,44.0
+Mosaic,1.0000,1.0000,1.0000,26.0
+Powdery mildew,1.0000,0.9800,0.9899,50.0
+Rust,1.0000,1.0000,1.0000,37.0
+Scab,0.9767,1.0000,0.9882,42.0

@@ -1,0 +1,33 @@
+ VQE as a Quantum Kernel Pre-trainer (Most Novel)
+This is the most research-worthy framing:
+Phase 1 — VQE Pre-training:
+  Define a data-driven Hamiltonian from your image features
+  Run VQE to find optimal ansatz weights that capture
+  the "energy landscape" of your class distribution
+  → These weights become INITIALIZATION for your QViT
+
+Phase 2 — QViT Fine-tuning:
+  Use VQE-warmed weights in your quantum layer
+  Fine-tune end-to-end with classification loss
+This is analogous to how BERT pretraining → fine-tuning works in NLP.
+VQE gives you a physically meaningful initialization instead of random weights, 
+which can help escape barren plateaus — a real problem in quantum ML.
+
+Architecture: VQE Pre-trained QViT
+How the Two Phases Work Together
+Phase 1 — VQE Pre-training (runs once, offline)
+
+Pass a batch of training images through frozen ViT → get 768-dim features
+Compress to 8-dim via the Pre-Quantum MLP
+Build a data-driven Hamiltonian from the class covariance structure of those 8-dim features — this encodes the statistical geometry of your dataset into a quantum operator
+Run VQE to find θ* — ansatz weights that minimize ⟨ψ|H|ψ⟩, meaning the circuit learns to represent the ground state of your data's energy landscape
+Save θ*
+
+Phase 2 — QViT Fine-tuning
+
+Initialize the quantum layer with θ* instead of random weights
+Unfreeze the last 2 blocks of ViT for joint fine-tuning
+Use richer measurements (PauliZ + ZZ correlators) for a 16-dim quantum feature vector instead of 8
+Train end-to-end with CrossEntropy
+
+Why this beats random init: VQE-warmed weights sit near a meaningful point in the loss landscape — they've already "seen" your data distribution. This directly combats barren plateaus, which is the #1 failure mode of deep quantum circuits.

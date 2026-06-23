@@ -1,0 +1,1539 @@
+Models index — generated 2026-05-21
+Project root: e:/Project_with_hybrid/hybrid
+
+This file lists saved model files found under the `models/` folder and, for the major models you pasted code for, includes the training script content below each saved-model path as requested.
+
+---
+
+1) models/Navie
+- e:\Project_with_hybrid\hybrid\models\Navie\dense_naive_bayes_model.pkl
+
+Code: (not provided)
+
+---
+
+2) models/QViT
+- e:\Project_with_hybrid\hybrid\models\QViT\quantum_vit_best.pth
+
+Code (as provided):
+import os
+import yaml
+import copy
+import torch
+import torch.nn as nn
+import torch.optim as optim
+import pennylane as qml
+import matplotlib.pyplot as plt
+import seaborn as sns
+import numpy as np
+from pathlib import Path
+from PIL import Image
+from torch.utils.data import Dataset, DataLoader
+from torchvision import models, transforms
+from sklearn.metrics import classification_report, confusion_matrix
+from tqdm import tqdm
+
+# ==================== CONFIGURATION ====================
+YAML_PATH = "/cabinfs/home/user1/Rahul_project/project_apple_roboflow/appleleaf/data.yaml"
+BATCH_SIZE = 16  # Reduced batch size for Quantum simulation overhead
+EPOCHS = 20     # Quantum converges differently, often needing fewer epochs
+LR = 0.001      # Slightly higher LR for hybrid models
+N_QUBITS = 8     # Number of Qubits in the dense layer
+N_LAYERS = 4     # Depth of the quantum circuit
+NUM_CLASSES = 9
+IMG_SIZE = 224
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+print(f"?? Device: {DEVICE} | Quantum Backend: PennyLane default.qubit")
+
+# ==================== 1. DATASET LOADER (ROBOFLOW/YOLO) ====================
+class YoloQuantumDataset(Dataset):
+    def __init__(self, yaml_path, split='train', transform=None):
+        self.transform = transform
+        with open(yaml_path, 'r') as f:
+            config = yaml.safe_load(f)
+        self.class_names = config['names']
+        
+        # Path Resolution Logic
+        base_dir = Path(yaml_path).parent.resolve()
+        rel_path = config.get(split)
+        
+        path_a = (base_dir / rel_path).resolve()
+        clean_rel = rel_path.replace('../', '').replace('./', '')
+        path_b = (base_dir / clean_rel).resolve()
+        
+        if path_a.exists(): self.img_dir = path_a
+        elif path_b.exists(): self.img_dir = path_b
+        else: raise FileNotFoundError(f"Missing {split} folder at {path_a} or {path_b}")
+
+        self.img_files = list(self.img_dir.glob("*.jpg")) + \
+                         list(self.img_dir.glob("*.png")) + \
+                         list(self.img_dir.glob("*.jpeg"))
+
+        if not self.img_files: raise ValueError(f"Empty folder: {self.img_dir}")
+        print(f"? Loaded {len(self.img_files)} images for {split}")
+
+    def __len__(self): return len(self.img_files)
+
+    def __getitem__(self, idx):
+        img_path = self.img_files[idx]
+        image = Image.open(img_path).convert("RGB")
+        
+        # Label Parsing
+        label_path = img_path.parent.parent / "labels" / (img_path.stem + ".txt")
+        class_id = 0
+        if label_path.exists():
+            with open(label_path, "r") as f:
+                line = f.readline().strip().split()
+                if line: class_id = int(line[0])
+        
+        if self.transform: image = self.transform(image)
+        return image, class_id
+
+# ==================== 2. TRANSFORMS ====================
+stats = ((0.5, 0.5, 0.5), (0.5, 0.5, 0.5)) # Standard ViT Norm
+
+train_tf = transforms.Compose([
+    transforms.Resize((IMG_SIZE, IMG_SIZE)),
+    transforms.RandomHorizontalFlip(),
+    transforms.RandomRotation(10),
+    transforms.ToTensor(),
+    transforms.Normalize(*stats)
+])
+
+val_tf = transforms.Compose([
+    transforms.Resize((IMG_SIZE, IMG_SIZE)),
+    transforms.ToTensor(),
+    transforms.Normalize(*stats)
+])
+
+# ==================== 3. QUANTUM CIRCUIT DEFINITION ====================
+dev = qml.device("default.qubit", wires=N_QUBITS)
+
+@qml.qnode(dev, interface="torch")
+def quantum_circuit(inputs, weights):
+    # Encoding: Map classical features (amplitudes) to quantum state
+    # We use AngleEmbedding as it is robust for vision features
+    qml.templates.AngleEmbedding(inputs, wires=range(N_QUBITS))
+    
+    # Variational Layer: The "Learnable" Quantum Dense Part
+    # StronglyEntanglingLayers creates dense correlations between qubits
+    qml.templates.StronglyEntanglingLayers(weights, wires=range(N_QUBITS))
+    
+    # Measurement: Expectation values used as features for final class mapping
+    return [qml.expval(qml.PauliZ(i)) for i in range(N_QUBITS)]
+
+# ==================== 4. HYBRID QUANTUM-ViT MODEL ====================
+class HybridQuantumViT(nn.Module):
+    def __init__(self, n_classes, n_qubits, n_layers):
+        super().__init__()
+        
+        # A. Classical Backbone (ViT-B/16)
+        print("???  Initializing Classical ViT-B/16 Backbone...")
+        self.vit = models.vit_b_16(weights=models.ViT_B_16_Weights.IMAGENET1K_V1)
+        
+        # Freeze backbone to speed up training & focus on quantum layer
+        for param in self.vit.parameters():
+            param.requires_grad = False
+            
+        # Remove original head
+        self.vit.heads = nn.Identity()
+        
+        # B. Quantum Dense Block
+        # 1. Compress ViT features (768) down to N_QUBITS
+        self.pre_quantum = nn.Sequential(
+            nn.Linear(768, 512),
+            nn.ReLU(),
+            nn.Linear(512, n_qubits),
+            nn.Tanh() # Tanh squash outputs to [-1, 1] for AngleEmbedding
+        )
+        
+        # 2. Quantum Neural Network Layer
+        weight_shapes = {"weights": (n_layers, n_qubits, 3)}
+        self.q_layer = qml.qnn.TorchLayer(quantum_circuit, weight_shapes)
+        
+        # 3. Final Classification Projection
+        self.post_quantum = nn.Linear(n_qubits, n_classes)
+
+    def forward(self, x):
+        # 1. Classical Feature Extraction
+        x = self.vit(x)  # [Batch, 768]
+        
+        # 2. Pre-processing for Quantum Circuit
+        x_q_in = self.pre_quantum(x) * torch.pi # Scale to [-pi, pi]
+        
+        # 3. Quantum Processing
+        x_q_out = self.q_layer(x_q_in)
+        
+        # 4. Final Prediction
+        x_out = self.post_quantum(x_q_out.float())
+        return x_out
+
+# ==================== 5. TRAINING ENGINE ====================
+def train_hybrid_model():
+    # Load Data
+    train_ds = YoloQuantumDataset(YAML_PATH, 'train', train_tf)
+    val_ds = YoloQuantumDataset(YAML_PATH, 'val', val_tf)
+    test_ds = YoloQuantumDataset(YAML_PATH, 'test', val_tf)
+    
+    train_loader = DataLoader(train_ds, batch_size=BATCH_SIZE, shuffle=True, num_workers=0) # workers=0 for quantum safety
+    val_loader = DataLoader(val_ds, batch_size=BATCH_SIZE, shuffle=False)
+    test_loader = DataLoader(test_ds, batch_size=BATCH_SIZE, shuffle=False)
+
+    # Init Model
+    model = HybridQuantumViT(NUM_CLASSES, N_QUBITS, N_LAYERS).to(DEVICE)
+    
+    # Optimizer & Loss
+    optimizer = optim.Adam(model.parameters(), lr=LR)
+    criterion = nn.CrossEntropyLoss()
+    scheduler = optim.lr_scheduler.StepLR(optimizer, step_size=3, gamma=0.1)
+    
+    history = {'train_loss': [], 'train_acc': [], 'val_loss': [], 'val_acc': []}
+    best_acc = 0.0
+
+    print("\n??  Starting Hybrid Quantum Training...")
+    for epoch in range(EPOCHS):
+        # --- Train ---
+        model.train()
+        t_loss, correct, total = 0.0, 0, 0
+        
+        for X, y in tqdm(train_loader, desc=f"Epoch {epoch+1}/{EPOCHS}"):
+            X, y = X.to(DEVICE), y.to(DEVICE)
+            
+            optimizer.zero_grad()
+            out = model(X)
+            loss = criterion(out, y)
+            loss.backward()
+            optimizer.step()
+            
+            t_loss += loss.item() * X.size(0)
+            _, pred = out.max(1)
+            correct += pred.eq(y).sum().item()
+            total += y.size(0)
+            
+        # --- Validate ---
+        model.eval()
+        v_loss, v_correct, v_total = 0.0, 0, 0
+        with torch.no_grad():
+            for X, y in val_loader:
+                X, y = X.to(DEVICE), y.to(DEVICE)
+                out = model(X)
+                v_loss += criterion(out, y).item() * X.size(0)
+                _, pred = out.max(1)
+                v_correct += pred.eq(y).sum().item()
+                v_total += y.size(0)
+        
+        # --- Record & save best ---
+        t_loss, t_acc = t_loss/total, 100*correct/total
+        v_loss, v_acc = v_loss/v_total, 100*v_correct/v_total
+        
+        scheduler.step()
+        
+        print(f"   Train: Loss {t_loss:.4f} Acc {t_acc:.2f}% | Val: Loss {v_loss:.4f} Acc {v_acc:.2f}%")
+        
+        history['train_loss'].append(t_loss); history['train_acc'].append(t_acc)
+        history['val_loss'].append(v_loss); history['val_acc'].append(v_acc)
+        
+        if v_acc > best_acc:
+            best_acc = v_acc
+            torch.save(model.state_dict(), "quantum_vit_best.pth")
+
+    return model, history, test_loader, train_ds.class_names
+
+# ==================== 6. RESULTS & VISUALIZATION ====================
+if __name__ == "__main__":
+    try:
+        model, history, test_loader, class_names = train_hybrid_model()
+        
+        # Test Evaluation
+        print("\n?? Evaluating on Test Set...")
+        model.load_state_dict(torch.load("quantum_vit_best.pth"))
+        model.eval()
+        
+        y_true, y_pred = [], []
+        with torch.no_grad():
+            for X, y in tqdm(test_loader):
+                X = X.to(DEVICE)
+                out = model(X)
+                _, pred = out.max(1)
+                y_true.extend(y.cpu().numpy())
+                y_pred.extend(pred.cpu().numpy())
+
+        # Classification Report
+        print("\n" + "="*40)
+        print("QUANTUM-ViT CLASSIFICATION REPORT")
+        print("="*40)
+        print(classification_report(y_true, y_pred, target_names=class_names))
+
+        # Visualization
+        plt.figure(figsize=(15, 5))
+        
+        # Accuracy
+        plt.subplot(1, 3, 1)
+        plt.plot(history['train_acc'], label='Train')
+        plt.plot(history['val_acc'], label='Val')
+        plt.title('Quantum-ViT Accuracy')
+        plt.xlabel('Epoch'); plt.ylabel('Accuracy (%)'); plt.legend()
+        
+        # Loss
+        plt.subplot(1, 3, 2)
+        plt.plot(history['train_loss'], label='Train')
+        plt.plot(history['val_loss'], label='Val')
+        plt.title('Quantum-ViT Loss')
+        plt.xlabel('Epoch'); plt.ylabel('Loss'); plt.legend()
+        
+        # Confusion Matrix 
+        plt.subplot(1, 3, 3)
+        sns.heatmap(confusion_matrix(y_true, y_pred), annot=True, fmt='d', cmap='Purples',
+                   xticklabels=class_names, yticklabels=class_names)
+        plt.title('Confusion Matrix')
+        
+        plt.tight_layout()
+        plt.savefig('quantum_vit_results.png')
+        print("\n? Results saved to 'quantum_vit_results.png'")
+        print("?? Best Model: 'quantum_vit_best.pth'")
+        plt.show()
+
+    except Exception as e:
+        print(f"\n? Error detected: {e}")
+
+---
+
+3) models/CNN
+- e:\Project_with_hybrid\hybrid\models\CNN\dense_cnn_final.h5
+- e:\Project_with_hybrid\hybrid\models\CNN\best_model.h5
+
+Code (as provided):
+# Dense CNN for Apple Leaf Classification
+# Optimized for Google Colab with GPU support
+
+import os
+import zipfile
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from pathlib import Path
+from tqdm import tqdm
+import yaml
+import warnings
+warnings.filterwarnings('ignore')
+
+import tensorflow as tf
+from tensorflow import keras
+from tensorflow.keras import layers, models
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+from tensorflow.keras.callbacks import ModelCheckpoint, EarlyStopping, ReduceLROnPlateau
+from sklearn.metrics import classification_report, confusion_matrix
+
+# ==================== GPU SETUP ====================
+print("="*60)
+print("GPU CONFIGURATION")
+print("="*60)
+gpus = tf.config.list_physical_devices('GPU')
+if gpus:
+    try:
+        for gpu in gpus:
+            tf.config.experimental.set_memory_growth(gpu, True)
+        print(f"? GPU Available: {len(gpus)} GPU(s)")
+        print(f"  Device: {gpus[0].name}")
+    except RuntimeError as e:
+        print(e)
+else:
+    print("? No GPU found, using CPU")
+print(f"TensorFlow version: {tf.__version__}")
+print("="*60 + "\n")
+
+# ==================== 1. UNZIP DATASET ====================
+zip_path = '/content/apple-leaf.zip'  # Update this path
+extract_path = "/cabinfs/home/user1/Rahul_project/project_apple_roboflow/appleleaf/"
+
+if os.path.exists(zip_path):
+    with zipfile.ZipFile(zip_path, 'r') as zip_ref:
+        zip_ref.extractall(extract_path)
+    print(f"? Dataset extracted to {extract_path}\n")
+
+# Find data.yaml
+yaml_files = list(Path(extract_path).rglob('data.yaml'))
+yaml_path = yaml_files[0] if yaml_files else Path(extract_path) / 'data.yaml'
+
+with open(yaml_path, 'r') as f:
+    config = yaml.safe_load(f)
+
+base_dir = yaml_path.parent
+n_classes = config['nc']
+class_names = config['names']
+print(f"Classes: {n_classes}, Names: {class_names}\n")
+
+# ==================== 2. PREPARE DATA STRUCTURE ====================
+def prepare_classification_structure(base_dir, config):
+    """Convert YOLO format to classification format"""
+    cls_base = base_dir / 'classification_dataset'
+    cls_base.mkdir(exist_ok=True)
+    
+    for split in ['train', 'val', 'test']:
+        # Get paths
+        yaml_key = 'valid' if split == 'val' and 'valid' in config else split
+        img_path = config.get(yaml_key, '')
+        if not img_path:
+            continue
+            
+        img_path = img_path.replace('../', '')
+        img_dir = base_dir / img_path
+        label_dir = img_dir.parent / 'labels'
+        
+        if not img_dir.exists():
+            continue
+        
+        # Create classification structure
+        split_dir = cls_base / split
+        split_dir.mkdir(exist_ok=True)
+        
+        for class_id in range(n_classes):
+            (split_dir / str(class_id)).mkdir(exist_ok=True)
+        
+        # Organize images by class
+        print(f"Organizing {split} set...")
+        image_files = list(img_dir.glob('*.jpg')) + list(img_dir.glob('*.png'))
+        
+        for img_file in tqdm(image_files):
+            label_file = label_dir / f"{img_file.stem}.txt"
+            if label_file.exists():
+                with open(label_file, 'r') as f:
+                    class_id = int(f.readline().split()[0])
+                
+                dest = split_dir / str(class_id) / img_file.name
+                if not dest.exists():
+                    try:
+                        dest.symlink_to(img_file.absolute())
+                    except:
+                        import shutil
+                        shutil.copy(img_file, dest)
+    
+    return cls_base
+
+cls_base = prepare_classification_structure(base_dir, config)
+print(f"\n? Classification structure created at: {cls_base}\n")
+
+# ==================== 3. DATA AUGMENTATION & LOADING ====================
+IMG_SIZE = 224
+BATCH_SIZE = 32
+
+# Training data with augmentation
+train_datagen = ImageDataGenerator(
+    rescale=1./255,
+    rotation_range=20,
+    width_shift_range=0.2,
+    height_shift_range=0.2,
+    shear_range=0.2,
+    zoom_range=0.2,
+    horizontal_flip=True,
+    vertical_flip=True,
+    fill_mode='nearest'
+)
+
+# Validation and test data (no augmentation)
+val_test_datagen = ImageDataGenerator(rescale=1./255)
+
+# Load data
+train_generator = train_datagen.flow_from_directory(
+    cls_base / 'train',
+    target_size=(IMG_SIZE, IMG_SIZE),
+    batch_size=BATCH_SIZE,
+    class_mode='categorical',
+    shuffle=True
+)
+
+val_generator = val_test_datagen.flow_from_directory(
+    cls_base / 'val',
+    target_size=(IMG_SIZE, IMG_SIZE),
+    batch_size=BATCH_SIZE,
+    class_mode='categorical',
+    shuffle=False
+)
+
+test_generator = val_test_datagen.flow_from_directory(
+    cls_base / 'test',
+    target_size=(IMG_SIZE, IMG_SIZE),
+    batch_size=BATCH_SIZE,
+    class_mode='categorical',
+    shuffle=False
+)
+
+print(f"Training samples: {train_generator.samples}")
+print(f"Validation samples: {val_generator.samples}")
+print(f"Test samples: {test_generator.samples}\n")
+
+# ==================== 4. BUILD DENSE CNN MODEL ====================
+def build_dense_cnn(input_shape=(224, 224, 3), num_classes=9):
+    """Build a dense CNN architecture"""
+    model = models.Sequential([
+        # Block 1
+        layers.Conv2D(64, (3, 3), activation='relu', padding='same', input_shape=input_shape),
+        layers.BatchNormalization(),
+        layers.Conv2D(64, (3, 3), activation='relu', padding='same'),
+        layers.BatchNormalization(),
+        layers.MaxPooling2D((2, 2)),
+        layers.Dropout(0.25),
+        
+        # Block 2
+        layers.Conv2D(128, (3, 3), activation='relu', padding='same'),
+        layers.BatchNormalization(),
+        layers.Conv2D(128, (3, 3), activation='relu', padding='same'),
+        layers.BatchNormalization(),
+        layers.MaxPooling2D((2, 2)),
+        layers.Dropout(0.25),
+        
+        # Block 3
+        layers.Conv2D(256, (3, 3), activation='relu', padding='same'),
+        layers.BatchNormalization(),
+        layers.Conv2D(256, (3, 3), activation='relu', padding='same'),
+        layers.BatchNormalization(),
+        layers.Conv2D(256, (3, 3), activation='relu', padding='same'),
+        layers.BatchNormalization(),
+        layers.MaxPooling2D((2, 2)),
+        layers.Dropout(0.3),
+        
+        # Block 4
+        layers.Conv2D(512, (3, 3), activation='relu', padding='same'),
+        layers.BatchNormalization(),
+        layers.Conv2D(512, (3, 3), activation='relu', padding='same'),
+        layers.BatchNormalization(),
+        layers.Conv2D(512, (3, 3), activation='relu', padding='same'),
+        layers.BatchNormalization(),
+        layers.MaxPooling2D((2, 2)),
+        layers.Dropout(0.3),
+        
+        # Dense layers
+        layers.Flatten(),
+        layers.Dense(1024, activation='relu'),
+        layers.BatchNormalization(),
+        layers.Dropout(0.5),
+        layers.Dense(512, activation='relu'),
+        layers.BatchNormalization(),
+        layers.Dropout(0.5),
+        layers.Dense(num_classes, activation='softmax')
+    ])
+    
+    return model
+
+# Build and compile model
+model = build_dense_cnn(num_classes=n_classes)
+
+model.compile(
+    optimizer=keras.optimizers.Adam(learning_rate=0.0001),
+    loss='categorical_crossentropy',
+    metrics=['accuracy', keras.metrics.TopKCategoricalAccuracy(k=3, name='top3_accuracy')]
+)
+
+print("="*60)
+print("MODEL ARCHITECTURE")
+print("="*60)
+model.summary()
+print("="*60 + "\n")
+
+# ==================== 5. TRAIN MODEL ====================
+# Callbacks
+callbacks = [
+    ModelCheckpoint('best_model.h5', monitor='val_accuracy', save_best_only=True, mode='max', verbose=1),
+    EarlyStopping(monitor='val_loss', patience=15, restore_best_weights=True, verbose=1),
+    ReduceLROnPlateau(monitor='val_loss', factor=0.5, patience=5, min_lr=1e-7, verbose=1)
+]
+
+print("="*60)
+print("TRAINING DENSE CNN")
+print("="*60)
+
+EPOCHS = 50
+
+history = model.fit(
+    train_generator,
+    epochs=EPOCHS,
+    validation_data=val_generator,
+    callbacks=callbacks,
+    verbose=1
+)
+
+print("\n? Training completed!\n")
+
+# Save final model
+model.save('dense_cnn_final.h5')
+print("? Model saved as 'dense_cnn_final.h5'\n")
+
+# ==================== 5. EVALUATE & VISUALIZE ====================
+
+# Evaluate on test set
+print("="*60)
+print("TEST SET EVALUATION")
+print("="*60)
+
+test_loss, test_acc, test_top3 = model.evaluate(test_generator, verbose=0)
+print(f"Test Loss: {test_loss:.4f}")
+print(f"Test Accuracy: {test_acc:.4f}")
+print(f"Test Top-3 Accuracy: {test_top3:.4f}\n")
+
+# Get predictions
+test_generator.reset()
+y_pred_probs = model.predict(test_generator, verbose=1)
+y_pred = np.argmax(y_pred_probs, axis=1)
+y_true = test_generator.classes
+
+# Confusion matrix and classification report
+cm = confusion_matrix(y_true, y_pred)
+
+print("\nClassification Report:")
+print(classification_report(y_true, y_pred, target_names=class_names))
+
+---
+
+4) models/Alexnet
+- e:\Project_with_hybrid\hybrid\models\Alexnet\dense_alexnet_final.h5
+- e:\Project_with_hybrid\hybrid\models\Alexnet\best_alexnet.h5
+
+Code (as provided):
+# Dense AlexNet for Apple Leaf Classification
+# Optimized for Google Colab with GPU support
+
+import os
+import zipfile
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from pathlib import Path
+from tqdm import tqdm
+import yaml
+import warnings
+warnings.filterwarnings('ignore')
+
+import tensorflow as tf
+from tensorflow import keras
+from tensorflow.keras import layers, models
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+from tensorflow.keras.callbacks import ModelCheckpoint, EarlyStopping, ReduceLROnPlateau
+from sklearn.metrics import classification_report, confusion_matrix
+
+# ==================== GPU SETUP ====================
+print("="*60)
+print("GPU CONFIGURATION")
+print("="*60)
+gpus = tf.config.list_physical_devices('GPU')
+if gpus:
+    try:
+        for gpu in gpus:
+            tf.config.experimental.set_memory_growth(gpu, True)
+        print(f"? GPU Available: {len(gpus)} GPU(s)")
+        print(f"  Device: {gpus[0].name}")
+    except RuntimeError as e:
+        print(e)
+else:
+    print("? No GPU found, using CPU")
+print(f"TensorFlow version: {tf.__version__}")
+print("="*60 + "\n")
+
+# ==================== 1. UNZIP DATASET ====================
+zip_path = '/content/apple-leaf.zip'  # Update this path
+extract_path = "/cabinfs/home/user1/Rahul_project/project_apple_roboflow/appleleaf/"
+
+if os.path.exists(zip_path):
+    with zipfile.ZipFile(zip_path, 'r') as zip_ref:
+        zip_ref.extractall(extract_path)
+    print(f"? Dataset extracted to {extract_path}\n")
+
+# Find data.yaml
+yaml_files = list(Path(extract_path).rglob('data.yaml'))
+yaml_path = yaml_files[0] if yaml_files else Path(extract_path) / 'data.yaml'
+
+with open(yaml_path, 'r') as f:
+    config = yaml.safe_load(f)
+
+base_dir = yaml_path.parent
+n_classes = config['nc']
+class_names = config['names']
+print(f"Classes: {n_classes}, Names: {class_names}\n")
+
+# ==================== 2. PREPARE DATA STRUCTURE ====================
+def prepare_classification_structure(base_dir, config):
+    """Convert YOLO format to classification format"""
+    cls_base = base_dir / 'classification_dataset'
+    cls_base.mkdir(exist_ok=True)
+    
+    for split in ['train', 'val', 'test']:
+        # Get paths
+        yaml_key = 'valid' if split == 'val' and 'valid' in config else split
+        img_path = config.get(yaml_key, '')
+        if not img_path:
+            continue
+            
+        img_path = img_path.replace('../', '')
+        img_dir = base_dir / img_path
+        label_dir = img_dir.parent / 'labels'
+        
+        if not img_dir.exists():
+            continue
+        
+        # Create classification structure
+        split_dir = cls_base / split
+        split_dir.mkdir(exist_ok=True)
+        
+        for class_id in range(n_classes):
+            (split_dir / str(class_id)).mkdir(exist_ok=True)
+        
+        # Organize images by class
+        print(f"Organizing {split} set...")
+        image_files = list(img_dir.glob('*.jpg')) + list(img_dir.glob('*.png'))
+        
+        for img_file in tqdm(image_files):
+            label_file = label_dir / f"{img_file.stem}.txt"
+            if label_file.exists():
+                with open(label_file, 'r') as f:
+                    class_id = int(f.readline().split()[0])
+                
+                dest = split_dir / str(class_id) / img_file.name
+                if not dest.exists():
+                    try:
+                        dest.symlink_to(img_file.absolute())
+                    except:
+                        import shutil
+                        shutil.copy(img_file, dest)
+    
+    return cls_base
+
+cls_base = prepare_classification_structure(base_dir, config)
+print(f"\n? Classification structure created at: {cls_base}\n")
+
+# ==================== 3. DATA AUGMENTATION & LOADING ====================
+IMG_SIZE = 227  # AlexNet uses 227x227
+BATCH_SIZE = 32
+
+# Training data with augmentation
+train_datagen = ImageDataGenerator(
+    rescale=1./255,
+    rotation_range=20,
+    width_shift_range=0.2,
+    height_shift_range=0.2,
+    shear_range=0.15,
+    zoom_range=0.2,
+    horizontal_flip=True,
+    vertical_flip=True,
+    fill_mode='nearest'
+)
+
+# Validation and test data (no augmentation)
+val_test_datagen = ImageDataGenerator(rescale=1./255)
+
+# Load data
+train_generator = train_datagen.flow_from_directory(
+    cls_base / 'train',
+    target_size=(IMG_SIZE, IMG_SIZE),
+    batch_size=BATCH_SIZE,
+    class_mode='categorical',
+    shuffle=True
+)
+
+val_generator = val_test_datagen.flow_from_directory(
+    cls_base / 'val',
+    target_size=(IMG_SIZE, IMG_SIZE),
+    batch_size=BATCH_SIZE,
+    class_mode='categorical',
+    shuffle=False
+)
+
+test_generator = val_test_datagen.flow_from_directory(
+    cls_base / 'test',
+    target_size=(IMG_SIZE, IMG_SIZE),
+    batch_size=BATCH_SIZE,
+    class_mode='categorical',
+    shuffle=False
+)
+
+print(f"Training samples: {train_generator.samples}")
+print(f"Validation samples: {val_generator.samples}")
+print(f"Test samples: {test_generator.samples}\n")
+
+---
+
+5) models/ViT
+- e:\Project_with_hybrid\hybrid\models\ViT\vit_best_model.pth
+
+Code (as provided):
+import os
+import yaml
+import copy
+import torch
+import torch.nn as nn
+import torch.optim as optim
+import matplotlib.pyplot as plt
+import seaborn as sns
+import numpy as np
+from pathlib import Path
+from PIL import Image
+from torch.utils.data import Dataset, DataLoader
+from torchvision import models, transforms
+from sklearn.metrics import classification_report, confusion_matrix
+from tqdm import tqdm
+
+# ==================== CONFIGURATION ====================
+YAML_PATH = "/cabinfs/home/user1/Rahul_project/project_apple_roboflow/appleleaf/data.yaml"  # Path to your config file
+BATCH_SIZE = 32
+EPOCHS = 15
+LR = 1e-4  # ViT prefers smaller Learning Rates
+IMG_SIZE = 224
+NUM_CLASSES = 9
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+print(f"?? Device: {DEVICE}")
+
+# ==================== 1. DATASET LOADER (ROBOFLOW/YOLO) ====================
+class YoloViTDataset(Dataset):
+    def __init__(self, yaml_path, split='train', transform=None):
+        self.transform = transform
+        
+        # Load YAML
+        with open(yaml_path, 'r') as f:
+            config = yaml.safe_load(f)
+        self.class_names = config['names']
+        
+        # Smart Path Resolution
+        base_dir = Path(yaml_path).parent.resolve()
+        yaml_rel_path = config.get(split)
+        
+        # Check Path A (Exact relative) vs Path B (Local folder)
+        path_a = (base_dir / yaml_rel_path).resolve()
+        clean_rel_path = yaml_rel_path.replace('../', '').replace('./', '')
+        path_b = (base_dir / clean_rel_path).resolve()
+        
+        if path_a.exists():
+            self.img_dir = path_a
+        elif path_b.exists():
+            self.img_dir = path_b
+        else:
+            raise FileNotFoundError(f"Could not find {split} images at {path_a} or {path_b}")
+
+        # Gather Images
+        self.img_files = list(self.img_dir.glob("*.jpg")) + \
+                         list(self.img_dir.glob("*.jpeg")) + \
+                         list(self.img_dir.glob("*.png"))
+        
+        if not self.img_files:
+            raise ValueError(f"No images found in {self.img_dir}")
+            
+        print(f"? Loaded {len(self.img_files)} images for {split}")
+
+    def __len__(self): return len(self.img_files)
+
+    def __getitem__(self, idx):
+        img_path = self.img_files[idx]
+        image = Image.open(img_path).convert("RGB")
+        
+        # Parse YOLO Label (.txt file in 'labels' folder)
+        label_dir = img_path.parent.parent / "labels"
+        label_path = label_dir / (img_path.stem + ".txt")
+        
+        class_id = 0
+        if label_path.exists():
+            with open(label_path, "r") as f:
+                content = f.readline().strip().split()
+                if content: class_id = int(content[0])
+        
+        if self.transform: image = self.transform(image)
+        return image, class_id
+
+# ==================== 2. TRANSFORMS (VIT SPECIFIC) ====================
+# ViT standard normalization (ImageNet stats)
+norm_stats = ((0.485, 0.456, 0.406), (0.229, 0.224, 0.225))
+
+train_tf = transforms.Compose([
+    transforms.Resize((IMG_SIZE, IMG_SIZE)),
+    transforms.RandomHorizontalFlip(),
+    transforms.RandomRotation(15),
+    transforms.ColorJitter(brightness=0.2, contrast=0.2),
+    transforms.ToTensor(),
+    transforms.Normalize(*norm_stats)
+])
+
+val_tf = transforms.Compose([
+    transforms.Resize((IMG_SIZE, IMG_SIZE)),
+    transforms.ToTensor(),
+    transforms.Normalize(*norm_stats)
+])
+
+# ==================== 3. MODEL: DENSE ViT-B/16 ====================
+def build_vit_model(num_classes):
+    print("???  Initializing Vision Transformer (ViT-B/16)...")
+    
+    # Load Pretrained Weights (Transfer Learning)
+    weights = models.ViT_B_16_Weights.IMAGENET1K_V1
+    model = models.vit_b_16(weights=weights)
+    
+    # Freeze Encoder Layers (Optional: speeds up training, prevents overfitting)
+    for param in model.encoder.parameters():
+        param.requires_grad = False
+        
+    # Unfreeze the last encoder block for fine-tuning
+    for param in model.encoder.layers.encoder_layer_11.parameters():
+        param.requires_grad = True
+
+    # Replace Classification Head
+    # ViT Head is usually: (head): Linear(in_features=768, out_features=1000)
+    model.heads = nn.Sequential(
+        nn.Linear(768, 512),
+        nn.BatchNorm1d(512),
+        nn.ReLU(),
+        nn.Dropout(0.3),
+        nn.Linear(512, num_classes)
+    )
+    
+    return model
+
+# ==================== 4. TRAINING ENGINE ====================
+def train_model():
+    # Load Data
+    train_ds = YoloViTDataset(YAML_PATH, 'train', train_tf)
+    val_ds = YoloViTDataset(YAML_PATH, 'val', val_tf)
+    test_ds = YoloViTDataset(YAML_PATH, 'test', val_tf)
+    
+    train_loader = DataLoader(train_ds, batch_size=BATCH_SIZE, shuffle=True, num_workers=2)
+    val_loader = DataLoader(val_ds, batch_size=BATCH_SIZE, shuffle=False, num_workers=2)
+    test_loader = DataLoader(test_ds, batch_size=BATCH_SIZE, shuffle=False, num_workers=2)
+
+    # Setup
+    model = build_vit_model(NUM_CLASSES).to(DEVICE)
+    criterion = nn.CrossEntropyLoss(label_smoothing=0.1)
+    optimizer = optim.AdamW(model.parameters(), lr=LR, weight_decay=0.01)
+    
+    # Scheduler: Cosine Decay with Warmup is standard for ViT
+    scheduler = optim.lr_scheduler.CosineAnnealingWarmRestarts(optimizer, T_0=5)
+
+    history = {'train_loss': [], 'train_acc': [], 'val_loss': [], 'val_acc': []}
+    best_acc = 0.0
+    best_weights = copy.deepcopy(model.state_dict())
+
+    print("\n?? Starting Training...")
+    for epoch in range(EPOCHS):
+        # --- Train ---
+        model.train()
+        train_loss, correct, total = 0.0, 0, 0
+        
+        for X, y in tqdm(train_loader, desc=f"Epoch {epoch+1}/{EPOCHS}"):
+            X, y = X.to(DEVICE), y.to(DEVICE)
+            
+            optimizer.zero_grad()
+            outputs = model(X)
+            loss = criterion(outputs, y)
+            loss.backward()
+            optimizer.step()
+            
+            train_loss += loss.item() * X.size(0)
+            _, pred = outputs.max(1)
+            correct += pred.eq(y).sum().item()
+            total += y.size(0)
+            
+        # --- Validate ---
+        model.eval()
+        val_loss, val_correct, val_total = 0.0, 0, 0
+        with torch.no_grad():
+            for X, y in val_loader:
+                X, y = X.to(DEVICE), y.to(DEVICE)
+                outputs = model(X)
+                loss = criterion(outputs, y)
+                val_loss += loss.item() * X.size(0)
+                _, pred = outputs.max(1)
+                val_correct += pred.eq(y).sum().item()
+                val_total += y.size(0)
+
+        # Stats
+        t_loss = train_loss / total
+        t_acc = 100 * correct / total
+        v_loss = val_loss / val_total
+        v_acc = 100 * val_correct / val_total
+        
+        scheduler.step()
+        
+        print(f"   Train: Loss {t_loss:.4f}, Acc {t_acc:.2f}% | Val: Loss {v_loss:.4f}, Acc {v_acc:.2f}%")
+        
+        history['train_loss'].append(t_loss); history['train_acc'].append(t_acc)
+        history['val_loss'].append(v_loss); history['val_acc'].append(v_acc)
+
+        if v_acc > best_acc:
+            best_acc = v_acc
+            best_weights = copy.deepcopy(model.state_dict())
+            torch.save(best_weights, "vit_best_model.pth")
+
+    model.load_state_dict(best_weights)
+    return model, history, test_loader, train_ds.class_names
+
+# ==================== 5. RESULTS & GRAPHS ====================
+if __name__ == "__main__":
+    try:
+        model, history, test_loader, class_names = train_model()
+        
+        # Test Evaluation
+        print("\n?? Evaluating on Test Set...")
+        model.eval()
+        y_true, y_pred = [], []
+        
+        with torch.no_grad():
+            for X, y in test_loader:
+                X = X.to(DEVICE)
+                outputs = model(X)
+                _, pred = outputs.max(1)
+                y_true.extend(y.cpu().numpy())
+                y_pred.extend(pred.cpu().numpy())
+
+        # 1. Classification Report
+        print("\n" + "="*40 + "\nCLASSIFICATION REPORT\n" + "="*40)
+        print(classification_report(y_true, y_pred, target_names=class_names))
+
+        # 2. Plots
+        plt.figure(figsize=(18, 5))
+
+---
+
+6) models/QResnet
+- e:\Project_with_hybrid\hybrid\models\QResnet\hybrid_quantum_resnet_best.pth
+
+Code (as provided):
+# Hybrid Quantum-ResNet for Apple Leaf Classification
+# Adapted for YOLO dataset structure
+
+import os
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import torchvision.transforms as transforms
+from torch.utils.data import DataLoader, Dataset
+from torchvision import models
+import pennylane as qml
+import numpy as np
+from sklearn.metrics import classification_report, confusion_matrix
+from PIL import Image
+from pathlib import Path
+import yaml
+import matplotlib.pyplot as plt
+import seaborn as sns
+from tqdm import tqdm
+
+# ==================== CONFIG ====================
+YAML_PATH = "/cabinfs/home/user1/Rahul_project/project_apple_roboflow/appleleaf/data.yaml"
+BATCH_SIZE = 32
+EPOCHS = 50
+LR = 1e-4
+N_QUBITS = 8
+SAVE_PATH = "hybrid_quantum_resnet_best.pth"
+
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+print("="*60)
+print("HYBRID QUANTUM-RESNET CONFIGURATION")
+print("="*60)
+print("Device: {}".format(device))
+print("Qubits: {}".format(N_QUBITS))
+print("Batch Size: {}".format(BATCH_SIZE))
+print("Epochs: {}".format(EPOCHS))
+print("="*60)
+print()
+
+# ==================== LOAD YOLO DATASET ====================
+with open(YAML_PATH, 'r') as f:
+    config = yaml.safe_load(f)
+
+base_dir = Path(YAML_PATH).parent
+n_classes = config['nc']
+class_names = config['names']
+
+print("Classes: {}, Names: {}".format(n_classes, class_names))
+print()
+
+class YOLODataset(Dataset):
+    """YOLO format dataset loader"""
+    def __init__(self, base_dir, config, split='train', transform=None):
+        self.transform = transform
+        self.samples = []
+        
+        yaml_key = 'valid' if split == 'val' and 'valid' in config else split
+        img_path = config.get(yaml_key, '')
+        if img_path:
+            img_path = img_path.replace('../', '')
+            img_dir = base_dir / img_path
+            label_dir = img_dir.parent / 'labels'
+            
+            if img_dir.exists():
+                image_files = list(img_dir.glob('*.jpg')) + list(img_dir.glob('*.png'))
+                for img_file in image_files:
+                    label_file = label_dir / (img_file.stem + '.txt')
+                    if label_file.exists():
+                        with open(label_file, 'r') as f:
+                            class_id = int(f.readline().split()[0])
+                        self.samples.append((str(img_file), class_id))
+    
+    def __len__(self):
+        return len(self.samples)
+    
+    def __getitem__(self, idx):
+        img_path, label = self.samples[idx]
+        image = Image.open(img_path).convert('RGB')
+        
+        if self.transform:
+            image = self.transform(image)
+        
+        return image, label
+
+# ==================== DATA TRANSFORMS ====================
+train_tf = transforms.Compose([
+    transforms.Resize((224, 224)),
+    transforms.RandomRotation(20),
+    transforms.RandomHorizontalFlip(),
+    transforms.RandomVerticalFlip(),
+    transforms.RandomAffine(degrees=0, translate=(0.1, 0.1), scale=(0.9, 1.1)),
+    transforms.ColorJitter(brightness=0.3, contrast=0.3, saturation=0.2),
+    transforms.ToTensor(),
+    transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+    transforms.RandomErasing(p=0.3)
+])
+
+val_tf = transforms.Compose([
+    transforms.Resize((224, 224)),
+    transforms.ToTensor(),
+    transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+])
+
+# ... (rest of QResnet script omitted for brevity in this index; full script available in repository at models/QResnet.py)
+
+---
+
+7) models/svmm
+- e:\Project_with_hybrid\hybrid\models\svmm\svm_model.pkl
+- e:\Project_with_hybrid\hybrid\models\svmm\scaler.pkl
+- e:\Project_with_hybrid\hybrid\models\svmm\pca.pkl
+
+Code (as provided):
+import os
+import zipfile
+import numpy as np
+import matplotlib.pyplot as plt
+from pathlib import Path
+import yaml
+from PIL import Image, ImageEnhance
+from sklearn.svm import SVC
+from sklearn.metrics import classification_report, confusion_matrix, accuracy_score
+from sklearn.preprocessing import StandardScaler
+from sklearn.decomposition import PCA
+import seaborn as sns
+import joblib
+import tensorflow as tf
+from tensorflow.keras.applications import EfficientNetB0
+from tensorflow.keras.applications.efficientnet import preprocess_input
+
+# 1. SETUP DATASET PATH
+base_path = Path('/cabinfs/home/user1/Rahul_project/project_apple_roboflow/appledata/')
+yaml_path = base_path / 'data.yaml'
+
+print(f"? Using path: {base_path}")
+
+if not yaml_path.exists():
+    print(f"Error: data.yaml not found at {yaml_path}")
+    exit(1)
+
+with open(yaml_path, 'r') as f:
+    config = yaml.safe_load(f)
+
+print(f"Classes: {config['nc']}, Names: {config['names']}")
+
+# Check GPU
+gpus = tf.config.list_physical_devices('GPU')
+print(f"\nGPU Available: {len(gpus)} GPU(s)")
+if gpus:
+    print(f"Using GPU for feature extraction")
+    for gpu in gpus:
+        tf.config.experimental.set_memory_growth(gpu, True)
+
+# Load feature extractor
+print("\nLoading EfficientNetB0...")
+feature_model = EfficientNetB0(weights='imagenet', include_top=False, pooling='avg')
+feature_model.trainable = False
+
+# 2. LOAD DATA WITH AUGMENTATION
+def augment_image(img):
+    """Apply random augmentations"""
+    augmented = [img]
+    
+    # Horizontal flip
+    augmented.append(img.transpose(Image.FLIP_LEFT_RIGHT))
+    
+    # Vertical flip
+    augmented.append(img.transpose(Image.FLIP_TOP_BOTTOM))
+    
+    # Rotate
+    augmented.append(img.rotate(15))
+    augmented.append(img.rotate(-15))
+    
+    # Brightness
+    enhancer = ImageEnhance.Brightness(img)
+    augmented.append(enhancer.enhance(1.2))
+    augmented.append(enhancer.enhance(0.8))
+    
+    # Contrast
+    enhancer = ImageEnhance.Contrast(img)
+    augmented.append(enhancer.enhance(1.2))
+    
+    return augmented
+
+def load_data(base_path, split, augment=False):
+    img_path = config[split].replace('../', '')
+    img_dir = base_path / img_path
+    lbl_dir = img_dir.parent / 'labels'
+    
+    print(f"\nLoading {split} from {img_dir}")
+    
+    images, labels = [], []
+    img_files = list(img_dir.glob('*.jpg')) + list(img_dir.glob('*.png'))
+    
+    for img_file in img_files:
+        lbl_file = lbl_dir / f"{img_file.stem}.txt"
+        if lbl_file.exists():
+            with open(lbl_file, 'r') as f:
+                class_id = int(f.readline().split()[0])
+            
+            img = Image.open(img_file).convert('RGB').resize((224, 224))
+            
+            if augment and split == 'train':
+                aug_imgs = augment_image(img)
+                for aug_img in aug_imgs:
+                    images.append(np.array(aug_img))
+                    labels.append(class_id)
+            else:
+                images.append(np.array(img))
+                labels.append(class_id)
+    
+    print(f"? Loaded {len(images)} images")
+    return np.array(images), np.array(labels)
+
+# ... (rest of SVM script continues as in repository models/svmm script)
+
+---
+
+8) models/VGGNet
+- e:\Project_with_hybrid\hybrid\models\VGGNet\apple_leaf_vgg16_best.pth
+
+Code (as provided):
+import os
+import yaml
+import copy
+import torch
+import torch.nn as nn
+import torch.optim as optim
+import matplotlib.pyplot as plt
+import seaborn as sns
+import numpy as np
+from pathlib import Path
+from PIL import Image
+from torch.utils.data import Dataset, DataLoader
+from torchvision import models, transforms
+from sklearn.metrics import classification_report, confusion_matrix
+from tqdm import tqdm
+
+# ==================== CONFIGURATION ====================
+YAML_PATH = "/cabinfs/home/user1/Rahul_project/project_apple_roboflow/appleleaf/data.yaml"
+BATCH_SIZE = 32
+IMG_SIZE = 224
+NUM_CLASSES = 9
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+SAVE_PATH = "apple_leaf_vgg16_best.pth"
+
+# ... (VGG training script continues as in repository)
+
+---
+
+9) models/XGBOOST
+- e:\Project_with_hybrid\hybrid\models\XGBOOST\apple_leaf_xgboost_model.pkl
+- e:\Project_with_hybrid\hybrid\models\XGBOOST\scaler.pkl
+
+Code (as provided):
+"""
+XGBoost Classification for Apple Leaf Disease Detection
+Clean version without Unicode characters
+"""
+
+import os
+import cv2
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+from pathlib import Path
+from tqdm import tqdm
+import zipfile
+import yaml
+
+import xgboost as xgb
+from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import (classification_report, confusion_matrix, 
+                            accuracy_score, f1_score)
+
+# ============================================================================
+# 1. CHECK GPU AVAILABILITY
+# ============================================================================
+print("="*60)
+print("GPU CHECK")
+print("="*60)
+import subprocess
+try:
+    gpu_info = subprocess.check_output(['nvidia-smi']).decode('utf-8')
+    print("GPU Available")
+    print(gpu_info)
+    GPU_AVAILABLE = True
+except:
+    print("No GPU detected - using CPU")
+    GPU_AVAILABLE = False
+print("="*60)
+
+# ... (rest of XGBoost script continues as in repository)
+
+---
+
+10) models/VQE+QVIT (hybrid)
+- e:\Project_with_hybrid\hybrid\models\VQE+QVIT\hybrid\vqe_qvit_best_ema.pth
+- e:\Project_with_hybrid\hybrid\models\VQE+QVIT\hybrid\vqe_qvit_best.pth
+- e:\Project_with_hybrid\hybrid\models\VQE+QVIT\hybrid\vqe_optimal_weights.pt
+
+Code (v3 - as provided):
+# -*- coding: ascii -*-
+import os
+import yaml
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import torch.optim as optim
+import pennylane as qml
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+import seaborn as sns
+import numpy as np
+from pathlib import Path
+from PIL import Image
+from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
+from torchvision import models, transforms
+from sklearn.metrics import classification_report, confusion_matrix
+from tqdm import tqdm
+
+torch.backends.cudnn.benchmark = True
+
+# ==================== CONFIGURATION ====================
+YAML_PATH     = "/cabinfs/home/user1/Rahul_project/project_apple_roboflow/appledata/data.yaml"
+BATCH_SIZE    = 16
+EPOCHS        = 60          # [CHANGED] longer runway
+PATIENCE      = 20          # [CHANGED] wait longer before stopping
+LR_QUANTUM    = 5e-3        # [CHANGED] much higher for head / quantum / bypass
+LR_BACKBONE   = 1e-4        # [CHANGED] gentle fine-tuning of ViT
+N_QUBITS      = 10          # [CHANGED] more quantum expressivity
+N_LAYERS      = 8           # [CHANGED] deeper ansatz
+NUM_CLASSES   = 9
+IMG_SIZE      = 224
+VQE_STEPS     = 500         # [CHANGED] more VQE steps
+VQE_LR        = 0.05
+VQE_SAMPLES   = 512         # [CHANGED] larger sample for Hamiltonian
+LABEL_SMOOTH  = 0.05        # [CHANGED] lighter smoothing
+FOCAL_GAMMA   = 2.0         # [CHANGED] focus on hard examples
+WEIGHT_DECAY  = 5e-5        # [CHANGED] less regularization
+EMA_DECAY     = 0.999
+
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+print("Device: " + str(DEVICE))
+
+# ... (rest of VQE+QVIT v3 script continues as in repository)
+
+---
+
+11) models/VQE+QVIT (hybrid/3)
+- e:\Project_with_hybrid\hybrid\models\VQE+QVIT\hybrid\3\vqe_qvit_best_ema.pth
+- e:\Project_with_hybrid\hybrid\models\VQE+QVIT\hybrid\3\vqe_qvit_best.pth
+- e:\Project_with_hybrid\hybrid\models\VQE+QVIT\hybrid\3\vqe_optimal_weights.pt
+
+Code (v6 - as provided):
+# -*- coding: utf-8 -*-
+import os
+import yaml
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import torch.optim as optim
+import pennylane as qml
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+import seaborn as sns
+import numpy as np
+from pathlib import Path
+from PIL import Image
+from torch.utils.data import Dataset, DataLoader
+from torchvision import models, transforms
+from sklearn.metrics import classification_report, confusion_matrix
+from tqdm import tqdm
+
+torch.backends.cudnn.benchmark = True
+
+# ==================== CONFIGURATION ====================
+YAML_PATH     = "/cabinfs/home/user1/Rahul_project/project_apple_roboflow/appledata/data.yaml"
+BATCH_SIZE    = 16
+EPOCHS        = 80
+PATIENCE      = 30
+LR_QUANTUM    = 5e-3
+LR_BACKBONE   = 1e-4
+WD_QUANTUM    = 1e-3        # [CHANGED v6] strong WD on head/quantum/bypass
+WD_BACKBONE   = 1e-4
+N_QUBITS      = 10
+N_LAYERS      = 8
+NUM_CLASSES   = 9
+IMG_SIZE      = 224
+VQE_STEPS     = 500
+VQE_LR        = 0.05
+VQE_SAMPLES   = 512
+LABEL_SMOOTH  = 0.1
+EMA_DECAY     = 0.999
+SWA_START     = 30          # [CHANGED v6] start averaging weights here
+MIXUP_ALPHA   = 0.1         # [CHANGED v6] very weak mixup
+
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+print("Device: " + str(DEVICE))
+
+# ... (rest of VQE+QVIT v6 script continues as in repository)
+
+---
+
+12) models/swin
+- e:\Project_with_hybrid\hybrid\models\swin\swin_transformer_model_1st.h5
+- e:\Project_with_hybrid\hybrid\models\swin\good_98\swin_balanced_best.pth
+
+Code (as provided for Swin training & class):
+import os
+import yaml
+import torch
+import torch.nn as nn
+import torch.optim as optim
+from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
+from torchvision import transforms
+from pathlib import Path
+from PIL import Image
+import numpy as np
+from collections import Counter
+import matplotlib.pyplot as plt
+import seaborn as sns
+from tqdm import tqdm
+from sklearn.metrics import classification_report, confusion_matrix, accuracy_score
+import timm  # For Swin Transformer
+
+class BalancedAppleLeafDataset(Dataset):
+    """Dataset class with support for class balancing"""
+    
+    def __init__(self, data_dir, split='train', transform=None, balance_method='oversample'):
+        """
+        Args:
+            data_dir: Base directory containing the dataset
+            split: 'train', 'val', or 'test'
+            transform: Torchvision transforms
+            balance_method: 'oversample', 'undersample', or 'none'
+        """
+        self.data_dir = Path(data_dir)
+        self.split = split
+        self.transform = transform
+        self.balance_method = balance_method
+        
+        # Load YAML config
+        yaml_path = self.data_dir / 'data.yaml'
+        with open(yaml_path, 'r') as f:
+            config = yaml.safe_load(f)
+        
+        self.class_names = config['names']
+        self.n_classes = config['nc']
+        
+        # Get paths
+        if split == 'val':
+            split = 'valid' if 'valid' in config else 'val'
+        
+        img_path = config[split].replace('../', '')
+        self.img_dir = self.data_dir / img_path
+        self.label_dir = Path(str(self.img_dir).replace('images', 'labels').replace('image', 'labels'))
+        
+        # Load all image paths and labels
+        self.samples = []
+        self.labels = []
+        self._load_dataset()
+        
+        # Balance the dataset if training
+        if split == 'train' and balance_method != 'none':
+            self._balance_dataset()
+        
+        print(f"\n{split.upper()} Dataset loaded:")
+        print(f"  Total samples: {len(self.samples)}")
+        print(f"  Class distribution:")
+        class_counts = Counter(self.labels)
+        for class_id in range(self.n_classes):
+            count = class_counts.get(class_id, 0)
+            print(f"    Class {self.class_names[class_id]}: {count}")
+
+# ... (rest of Swin training code continues as in repository)
+
+---
+
+13) models/yolo
+- e:\Project_with_hybrid\hybrid\models\yolo\yolo\yolo26m-cls.pt
+- e:\Project_with_hybrid\hybrid\models\yolo\yolo\apple_leaf_results_runs\classify\apple_leaf_classification\yolo_run\weights\best.pt
+- e:\Project_with_hybrid\hybrid\models\yolo\yolo\apple_leaf_results_runs\classify\apple_leaf_classification\yolo_run\weights\last.pt
+
+Code (YOLO training script as provided):
+"""
+YOLO Training Script for Apple Leaf Disease Detection
+This script trains a YOLOv8 model on your apple leaf dataset
+"""
+
+from ultralytics import YOLO
+import torch
+import os
+from pathlib import Path
+
+# Configuration
+class Config:
+    # Path to your data.yaml file
+    DATA_YAML = "/cabinfs/home/user1/Rahul_project/project_apple_roboflow/appleleaf/data.yaml"  # Update this path to your actual data.yaml location
+    
+    # Model selection - choose one:
+    # 'yolov8n.pt' - Nano (fastest, least accurate)
+    # 'yolov8s.pt' - Small (good balance)
+    # 'yolov8m.pt' - Medium (better accuracy)
+    # 'yolov8l.pt' - Large (high accuracy)
+    # 'yolov8x.pt' - Extra Large (best accuracy, slowest)
+    MODEL = 'yolo26l-cls.pt' # or yolo26l.pt
+    
+    # Training parameters
+    EPOCHS = 100
+    BATCH_SIZE = 16  # Adjust based on your GPU memory
+    IMAGE_SIZE = 640
+    
+    # Training settings
+    PATIENCE = 50  # Early stopping patience
+    DEVICE = 0 if torch.cuda.is_available() else 'cpu'  # Use GPU if available
+    WORKERS = 8  # Number of dataloader workers
+    
+    # Output directory
+    PROJECT_NAME = 'apple_leaf_detection'
+    EXPERIMENT_NAME = 'train'
+    
+    # Optimizer settings
+    OPTIMIZER = 'SGD'  # Options: 'SGD', 'Adam', 'AdamW'
+    LEARNING_RATE = 0.01
+    
+    # Augmentation (set to False for less aggressive augmentation)
+    AUGMENT = True
+
+# ... (rest of YOLO script continues as in repository)
+
+---
+
+14) models/VQE+QVIT top-level (duplicates)
+- e:\Project_with_hybrid\hybrid\models\VQE+QVIT\vqe_qvit_best.pth
+- e:\Project_with_hybrid\hybrid\models\VQE+QVIT\vqe_optimal_weights.pt
+
+(These are copies/alternate locations; refer to hybrid/ and hybrid/3/ entries above.)
+
+---
+
+Files found summary (27 total):

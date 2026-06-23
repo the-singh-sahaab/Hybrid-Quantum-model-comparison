@@ -1,0 +1,100 @@
+Model,Class,Precision(%),Recall(%),F1(%),Support
+SVM,Alternaria leaf spot,78.6,68.8,73.3,16
+SVM,Brown spot,88.9,94.1,91.4,17
+SVM,Frogeye leaf spot,82.6,82.6,82.6,23
+SVM,Grey spot,75.0,93.8,83.3,16
+SVM,Healthy,93.8,88.2,90.9,17
+SVM,Mosaic,76.9,100.0,87.0,10
+SVM,Powdery mildew,95.5,91.3,93.3,23
+SVM,Rust,88.9,80.0,84.2,20
+SVM,Scab,82.4,73.7,77.8,19
+Swin,Alternaria leaf spot,100.0,87.5,93.3,16
+Swin,Brown spot,100.0,94.1,97.0,17
+Swin,Frogeye leaf spot,100.0,100.0,100.0,23
+Swin,Grey spot,84.2,100.0,91.4,16
+Swin,Healthy,100.0,94.1,97.0,17
+Swin,Mosaic,100.0,100.0,100.0,10
+Swin,Powdery mildew,100.0,100.0,100.0,23
+Swin,Rust,100.0,100.0,100.0,20
+Swin,Scab,95.0,100.0,97.4,19
+VGGNet,Alternaria leaf spot,100.0,93.8,96.8,16
+VGGNet,Brown spot,100.0,94.1,97.0,17
+VGGNet,Frogeye leaf spot,95.8,100.0,97.9,23
+VGGNet,Grey spot,88.9,100.0,94.1,16
+VGGNet,Healthy,100.0,100.0,100.0,17
+VGGNet,Mosaic,100.0,100.0,100.0,10
+VGGNet,Powdery mildew,100.0,100.0,100.0,23
+VGGNet,Rust,100.0,100.0,100.0,20
+VGGNet,Scab,100.0,94.7,97.3,19
+ViT,Alternaria leaf spot,92.9,81.2,86.7,16
+ViT,Brown spot,100.0,94.1,97.0,17
+ViT,Frogeye leaf spot,100.0,91.3,95.5,23
+ViT,Grey spot,84.2,100.0,91.4,16
+ViT,Healthy,100.0,94.1,97.0,17
+ViT,Mosaic,100.0,100.0,100.0,10
+ViT,Powdery mildew,100.0,100.0,100.0,23
+ViT,Rust,95.2,100.0,97.6,20
+ViT,Scab,90.5,100.0,95.0,19
+VQE+QViT,Alternaria leaf spot,100.0,100.0,100.0,30
+VQE+QViT,Brown spot,100.0,100.0,100.0,28
+VQE+QViT,Frogeye leaf spot,100.0,100.0,100.0,38
+VQE+QViT,Grey spot,100.0,100.0,100.0,25
+VQE+QViT,Healthy,100.0,100.0,100.0,44
+VQE+QViT,Mosaic,100.0,100.0,100.0,26
+VQE+QViT,Powdery mildew,100.0,98.0,99.0,50
+VQE+QViT,Rust,100.0,100.0,100.0,37
+VQE+QViT,Scab,97.7,100.0,98.8,42
+XGBoost,Alternaria leaf spot,85.7,75.0,80.0,16
+XGBoost,Brown spot,100.0,94.1,97.0,17
+XGBoost,Frogeye leaf spot,76.2,69.6,72.7,23
+XGBoost,Grey spot,68.2,93.8,78.9,16
+XGBoost,Healthy,80.0,94.1,86.5,17
+XGBoost,Mosaic,100.0,70.0,82.4,10
+XGBoost,Powdery mildew,95.7,95.7,95.7,23
+XGBoost,Rust,66.7,50.0,57.1,20
+XGBoost,Scab,69.6,84.2,76.2,19
+YOLO,Alternaria leaf spot,93.8,93.8,93.8,16
+YOLO,Brown spot,100.0,94.1,97.0,17
+YOLO,Frogeye leaf spot,95.8,100.0,97.9,23
+YOLO,Grey spot,88.2,93.8,90.9,16
+YOLO,Healthy,100.0,94.1,97.0,17
+YOLO,Mosaic,100.0,100.0,100.0,10
+YOLO,Powdery mildew,100.0,100.0,100.0,23
+YOLO,Rust,100.0,100.0,100.0,20
+YOLO,Scab,100.0,100.0,100.0,19
+QViT,Alternaria leaf spot,60.9,87.5,71.8,16
+QViT,Brown spot,100.0,94.1,97.0,17
+QViT,Frogeye leaf spot,90.5,82.6,86.4,23
+QViT,Grey spot,81.8,56.2,66.7,16
+QViT,Healthy,84.2,94.1,88.9,17
+QViT,Mosaic,90.0,90.0,90.0,10
+QViT,Powdery mildew,95.8,100.0,97.9,23
+QViT,Rust,95.0,95.0,95.0,20
+QViT,Scab,88.2,78.9,83.3,19
+QResNet,Alternaria leaf spot,100.0,93.8,96.8,16
+QResNet,Brown spot,100.0,94.1,97.0,17
+QResNet,Frogeye leaf spot,100.0,100.0,100.0,23
+QResNet,Grey spot,84.2,100.0,91.4,16
+QResNet,Healthy,100.0,100.0,100.0,17
+QResNet,Mosaic,100.0,100.0,100.0,10
+QResNet,Powdery mildew,100.0,100.0,100.0,23
+QResNet,Rust,100.0,95.0,97.4,20
+QResNet,Scab,100.0,100.0,100.0,19
+CNN-B,Alternaria leaf spot,78.9,93.8,85.7,16
+CNN-B,Brown spot,100.0,94.1,97.0,17
+CNN-B,Frogeye leaf spot,95.7,95.7,95.7,23
+CNN-B,Grey spot,93.8,93.8,93.8,16
+CNN-B,Healthy,100.0,100.0,100.0,17
+CNN-B,Mosaic,100.0,100.0,100.0,10
+CNN-B,Powdery mildew,95.7,95.7,95.7,23
+CNN-B,Rust,95.0,95.0,95.0,20
+CNN-B,Scab,100.0,89.5,94.4,19
+Alex-B,Alternaria leaf spot,100.0,87.5,93.3,16
+Alex-B,Brown spot,100.0,100.0,100.0,17
+Alex-B,Frogeye leaf spot,100.0,95.7,97.8,23
+Alex-B,Grey spot,82.4,87.5,84.8,16
+Alex-B,Healthy,100.0,94.1,97.0,17
+Alex-B,Mosaic,76.9,100.0,87.0,10
+Alex-B,Powdery mildew,100.0,91.3,95.5,23
+Alex-B,Rust,95.0,95.0,95.0,20
+Alex-B,Scab,90.5,100.0,95.0,19
