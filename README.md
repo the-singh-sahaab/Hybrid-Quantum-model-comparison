@@ -1,14 +1,12 @@
-<p align="center">
-  <img src="https://img.shields.io/badge/Python-3.9+-3776AB?style=for-the-badge&logo=python&logoColor=white" />
-  <img src="https://img.shields.io/badge/PyTorch-2.0+-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white" />
-  <img src="https://img.shields.io/badge/TensorFlow-2.x-FF6F00?style=for-the-badge&logo=tensorflow&logoColor=white" />
-  <img src="https://img.shields.io/badge/PennyLane-Quantum-6C3483?style=for-the-badge&logo=data:image/png;base64,iVBORw0KGgo=&logoColor=white" />
-  <img src="https://img.shields.io/badge/License-CC%20BY%204.0-lightgrey?style=for-the-badge" />
-</p>
-
 # 🍎 Apple Leaf Disease Classification
 
 ### A Comprehensive Comparative Study of Classical ML, Deep Learning, Vision Transformers, and Hybrid Quantum-Classical Models
+
+![Python](https://img.shields.io/badge/Python-3.9+-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.0+-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
+![TensorFlow](https://img.shields.io/badge/TensorFlow-2.x-FF6F00?style=for-the-badge&logo=tensorflow&logoColor=white)
+![PennyLane](https://img.shields.io/badge/PennyLane-Quantum-6C3483?style=for-the-badge&logoColor=white)
+![License](https://img.shields.io/badge/License-CC%20BY%204.0-lightgrey?style=for-the-badge)
 
 ---
 
@@ -19,10 +17,10 @@
 - [Disease Classes](#-disease-classes)
 - [Project Structure](#-project-structure)
 - [Models Implemented](#-models-implemented)
-- [Results & Comparison](#-results--comparison)
+- [Results and Comparison](#-results-and-comparison)
 - [Key Findings](#-key-findings)
 - [Output Visualizations](#-output-visualizations)
-- [Setup & Installation](#-setup--installation)
+- [Setup and Installation](#%EF%B8%8F-setup-and-installation)
 - [How to Run](#-how-to-run)
 - [License](#-license)
 
@@ -59,9 +57,7 @@ The **key innovation** is the **VQE Pre-trained Quantum Vision Transformer (VQE+
 
 ### Data Distribution
 
-<p align="center">
-  <img src="Final_Hybrid_model_conclusion_result/Data_Discription/category_distribution.png" alt="Dataset Category Distribution" width="700"/>
-</p>
+![Dataset Category Distribution](Final_Hybrid_model_conclusion_result/Data_Discription/category_distribution.png)
 
 ---
 
@@ -87,122 +83,62 @@ The dataset covers **9 categories** of apple leaf conditions:
 
 ```
 upload/
-├── .gitignore                          # Ignores saved models, caches, archives
-├── README.md                           # This file
+├── .gitignore
+├── README.md
 │
-├── dataset/                            # Raw dataset (Roboflow YOLO format)
-│   ├── data.yaml                       # Dataset configuration
-│   ├── train/                          # Training images & labels
-│   ├── valid/                          # Validation images & labels
-│   └── test/                           # Test images & labels
+├── dataset/
+│   ├── data.yaml
+│   ├── train/
+│   ├── valid/
+│   └── test/
 │
-├── models/                             # All model implementations & outputs
-│   ├── models_index.txt                # Index of all models & training code
-│   │
-│   ├── Alexnet/                        # Dense AlexNet (TensorFlow/Keras)
-│   │   ├── DL_alexnet.py              # Training script
-│   │   ├── alexnet_detailed_analysis.png
-│   │   ├── alexnet_performance_comprehensive.png
-│   │   └── alexnet_performance_matrix.png
-│   │
-│   ├── CNN/                            # Dense CNN (TensorFlow/Keras)
-│   │   ├── DL_CNN.py                  # Training script
-│   │   ├── cnn_detailed_analysis.png
-│   │   ├── cnn_performance_comprehensive.png
-│   │   └── cnn_performance_matrix.png
-│   │
-│   ├── Navie/                          # Naive Bayes Classifier
-│   │   ├── Navie_bayes.py             # Training script
-│   │   ├── main.py                    # Alternative entry point
-│   │   ├── advanced_analysis.png
-│   │   └── model_performance_comprehensive.png
-│   │
-│   ├── QResnet/                        # Hybrid Quantum ResNet (PyTorch + PennyLane)
-│   │   ├── Qrenet.py                  # Training script
-│   │   ├── QCNN.py                    # Quantum CNN variant
-│   │   ├── hybrid_quantum_resnet_results.png
-│   │   └── qresnet_performance_matrix.png
-│   │
-│   ├── QViT/                           # Hybrid Quantum ViT (PyTorch + PennyLane)
-│   │   ├── QViT.py                    # Training script
-│   │   ├── quantum_vit_results.png
-│   │   └── qvit_performance_matrix.png
-│   │
-│   ├── VGGNet/                         # VGGNet-16 (PyTorch)
-│   │   ├── VGGNET16.py                # Training script
-│   │   ├── vggnet_advanced_results.png
-│   │   ├── vggnet_results.png
-│   │   └── vgg16_performance_matrix.png
-│   │
-│   ├── VQE+QVIT/                      # VQE Pre-trained QViT ⭐ (Best Model)
-│   │   ├── QVIT-VQE.py               # Training script
-│   │   ├── info.txt                   # Architecture documentation
-│   │   ├── vqe_convergence.png
-│   │   └── hybrid/                    # Hybrid model v6 outputs
-│   │       ├── mian.py                # Main training script (v6)
-│   │       ├── vqe_qvit_results.png
-│   │       ├── vqe_qvit_performance_matrix.png
-│   │       └── vqe_convergence.png
-│   │
-│   ├── ViT/                            # Vision Transformer (PyTorch)
-│   │   ├── ViT.py                     # Training script
-│   │   ├── vit_results.png
-│   │   ├── vit_performance_matrix.png
-│   │   └── appleleaf/                 # Dataset copy (YOLO format)
-│   │
-│   ├── svmm/                           # Support Vector Machine
-│   │   ├── SVM.py                     # Training script (root level)
-│   │   ├── svm.py                     # Training script (folder level)
-│   │   ├── svm_results.png
-│   │   └── svm_performance_matrix.png
-│   │
-│   ├── swin/                           # Swin Transformer (TensorFlow/Keras)
-│   │   ├── main_swin_transformer.py   # Training script
-│   │   ├── confusion_matrix.png
-│   │   ├── dataset_distribution_report.png
-│   │   └── good_98/                   # Best run (98% accuracy)
-│   │       ├── training_curves_swin.png
-│   │       └── swin_performance_matrix.png
-│   │
-│   ├── XGBOOST/                        # XGBoost Classifier
-│   │   ├── XGBoost.py                 # Training script (root level)
-│   │   ├── xgboost_main.py            # Training script (folder level)
-│   │   ├── confusion_matrices.png
-│   │   ├── feature_importance.png
-│   │   └── xgboost_performance_matrix.png
-│   │
-│   └── yolo/                           # YOLOv26 Object Detection
-│       ├── main_yolo_26.py            # Training script
-│       └── yolo/                      # YOLO run outputs
-│           ├── confusion_matrix_yolo.png
-│           ├── dataset_distribution.png
-│           └── summary_report.png
+├── models/
+│   ├── models_index.txt
+│   ├── Alexnet/
+│   │   └── DL_alexnet.py
+│   ├── CNN/
+│   │   └── DL_CNN.py
+│   ├── Navie/
+│   │   ├── Navie_bayes.py
+│   │   └── main.py
+│   ├── QResnet/
+│   │   ├── Qrenet.py
+│   │   └── QCNN.py
+│   ├── QViT/
+│   │   └── QViT.py
+│   ├── VGGNet/
+│   │   └── VGGNET16.py
+│   ├── VQE+QVIT/          ⭐ Best Model
+│   │   ├── QVIT-VQE.py
+│   │   ├── info.txt
+│   │   └── hybrid/
+│   │       └── mian.py
+│   ├── ViT/
+│   │   └── ViT.py
+│   ├── svmm/
+│   │   ├── SVM.py
+│   │   └── svm.py
+│   ├── swin/
+│   │   ├── main_swin_transformer.py
+│   │   └── good_98/
+│   ├── XGBOOST/
+│   │   ├── XGBoost.py
+│   │   └── xgboost_main.py
+│   └── yolo/
+│       ├── main_yolo_26.py
+│       └── yolo/
 │
-├── results/                            # Cross-model evaluation
-│   ├── evaluation_summary.csv          # All models accuracy table
-│   ├── train_vs_test_acc.png
-│   ├── f1_per_model.png
-│   ├── it_vs_acc.png
-│   └── *_cm.png                       # Per-model confusion matrices
+├── results/
+│   ├── evaluation_summary.csv
+│   └── *.png
 │
-├── Final_Hybrid_model_conclusion_result/   # Final comparative analysis
-│   ├── Data_Discription/              # Dataset distribution visuals
-│   ├── model_hybrid_result/           # VQE+QViT detailed outputs
-│   │   ├── Hybrid_models_single_result.py
-│   │   ├── confusion_matrix_normalized.png
-│   │   ├── roc_curves.png
-│   │   ├── training_history_combined.png
-│   │   └── summary_table.csv
-│   └── Combine_comparision/           # All-model comparison
-│       ├── combine.py                 # Comparison script
-│       ├── comparison_table.csv
-│       ├── radar_comparison.png
-│       ├── combined_panel_2x2.png
-│       ├── f1_comparison_bar.png
-│       └── perclass_*_heatmap.png
+├── Final_Hybrid_model_conclusion_result/
+│   ├── Data_Discription/
+│   ├── model_hybrid_result/
+│   └── Combine_comparision/
 │
-└── yolo_annotated_output/             # Sample YOLO detection outputs
-    └── annotated_*.jpg                # Annotated leaf images
+└── yolo_annotated_output/
+    └── annotated_*.jpg
 ```
 
 ---
@@ -211,18 +147,18 @@ upload/
 
 ### Classical Machine Learning
 
-#### 1. Support Vector Machine (SVM)
+**1. Support Vector Machine (SVM)**
 - **Framework**: scikit-learn
 - **Features**: PCA-reduced pixel features
 - **Kernel**: RBF
 - **Test Accuracy**: 85.09%
 
-#### 2. XGBoost
+**2. XGBoost**
 - **Framework**: XGBoost + scikit-learn
 - **Features**: Flattened pixel features with StandardScaler
 - **Test Accuracy**: 80.75%
 
-#### 3. Naive Bayes
+**3. Naive Bayes**
 - **Framework**: scikit-learn
 - **Approach**: Gaussian Naive Bayes on dense feature vectors
 
@@ -230,19 +166,19 @@ upload/
 
 ### Classical Deep Learning
 
-#### 4. Dense CNN
+**4. Dense CNN**
 - **Framework**: TensorFlow / Keras
-- **Architecture**: 4-block CNN (64→128→256→512 filters), BatchNorm, Dropout
+- **Architecture**: 4-block CNN (64 → 128 → 256 → 512 filters), BatchNorm, Dropout
 - **Optimizer**: Adam (lr=0.0001)
 - **Test Accuracy**: 95.03%
 
-#### 5. Dense AlexNet
+**5. Dense AlexNet**
 - **Framework**: TensorFlow / Keras
 - **Architecture**: Classic AlexNet adapted for 227×227 input
 - **Input Size**: 227 × 227
 - **Test Accuracy**: 94.41%
 
-#### 6. VGGNet-16
+**6. VGGNet-16**
 - **Framework**: PyTorch (torchvision pretrained)
 - **Architecture**: VGG-16 with fine-tuned classifier head
 - **Test Accuracy**: **98.14%**
@@ -251,12 +187,12 @@ upload/
 
 ### Vision Transformers
 
-#### 7. Vision Transformer (ViT)
+**7. Vision Transformer (ViT)**
 - **Framework**: PyTorch (torchvision `vit_b_16`)
 - **Architecture**: ViT-B/16 pretrained on ImageNet, fine-tuned classifier
 - **Test Accuracy**: 95.65%
 
-#### 8. Swin Transformer
+**8. Swin Transformer**
 - **Framework**: TensorFlow / Keras
 - **Architecture**: Swin Transformer with shifted-window self-attention
 - **Test Accuracy**: **97.52%**
@@ -265,22 +201,22 @@ upload/
 
 ### Quantum-Hybrid Models
 
-#### 9. Quantum Vision Transformer (QViT)
+**9. Quantum Vision Transformer (QViT)**
 - **Framework**: PyTorch + PennyLane
-- **Architecture**: ViT-B/16 backbone → Pre-Quantum MLP (768→8) → 8-qubit StronglyEntanglingLayers → Classifier
+- **Architecture**: ViT-B/16 backbone → Pre-Quantum MLP (768 → 8) → 8-qubit StronglyEntanglingLayers → Classifier
 - **Quantum**: 8 qubits, 4 variational layers, AngleEmbedding + PauliZ measurements
 - **Test Accuracy**: 86.96%
 
-#### 10. Quantum ResNet (QResNet)
+**10. Quantum ResNet (QResNet)**
 - **Framework**: PyTorch + PennyLane
 - **Architecture**: ResNet backbone → Quantum layer → Classifier
 - **Test Accuracy**: **98.14%**
 
-#### 11. Quantum CNN (QCNN)
+**11. Quantum CNN (QCNN)**
 - **Framework**: PyTorch + PennyLane
 - **Architecture**: Quantum convolutional variant
 
-#### 12. VQE Pre-trained QViT (VQE+QViT) ⭐
+**12. VQE Pre-trained QViT (VQE+QViT) ⭐**
 - **Framework**: PyTorch + PennyLane
 - **Architecture**: Two-phase training:
   - **Phase 1 — VQE Pre-training**: Build data-driven Hamiltonian from class covariance → VQE finds optimal ansatz weights θ*
@@ -292,18 +228,18 @@ upload/
 
 ### Object Detection
 
-#### 13. YOLOv26
+**13. YOLOv26**
 - **Framework**: Ultralytics YOLOv26
 - **Task**: Object detection + classification
 - **Test Accuracy**: 97.52%
 
 ---
 
-## 📈 Results & Comparison
+## 📈 Results and Comparison
 
 ### Overall Model Performance (Ranked by Test Accuracy)
 
-| Rank | Model | Train Acc (%) | Test Acc (%) | Precision (%) | Recall (%) | F1 (%) | Inference (ms) | Parameters (M) |
+| Rank | Model | Train Acc (%) | Test Acc (%) | Precision (%) | Recall (%) | F1 (%) | Inference (ms) | Params (M) |
 |:---:|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | 🥇 | **VQE+QViT (v6)** | 99.55 | **99.69** | 99.74 | 99.78 | 99.76 | 153.10 | 86.65 |
 | 🥈 | QResNet | 99.66 | 98.14 | 98.25 | 98.10 | 98.07 | 86.23 | 26.81 |
@@ -340,7 +276,7 @@ upload/
 
 2. **Quantum-classical hybrids show clear promise** — QResNet (98.14%) matches VGGNet while using only 20% of its parameters (26.8M vs 134.3M). This demonstrates quantum layers can achieve parameter-efficient representations.
 
-3. **Vanilla QViT underperforms** — Without VQE pre-training, QViT achieves only 86.96%, confirming that random initialization of quantum circuits leads to trainability issues. The VQE pre-training provides a +12.73% accuracy boost.
+3. **Vanilla QViT underperforms** — Without VQE pre-training, QViT achieves only 86.96%, confirming that random initialization of quantum circuits leads to trainability issues. The VQE pre-training provides a **+12.73% accuracy boost**.
 
 4. **Classical DL remains competitive** — VGGNet (98.14%) and Swin Transformer (97.52%) are strong baselines, showing that pretrained classical architectures still deliver excellent results.
 
@@ -354,51 +290,35 @@ upload/
 
 ### Combined Model Comparison Panel
 
-<p align="center">
-  <img src="Final_Hybrid_model_conclusion_result/Combine_comparision/combined_panel_2x2.png" alt="Combined Comparison Panel" width="900"/>
-</p>
+![Combined Comparison Panel](Final_Hybrid_model_conclusion_result/Combine_comparision/combined_panel_2x2.png)
 
 ### Radar Comparison (All Models)
 
-<p align="center">
-  <img src="Final_Hybrid_model_conclusion_result/Combine_comparision/radar_comparison.png" alt="Radar Comparison" width="700"/>
-</p>
+![Radar Comparison](Final_Hybrid_model_conclusion_result/Combine_comparision/radar_comparison.png)
 
 ### F1-Score Comparison
 
-<p align="center">
-  <img src="Final_Hybrid_model_conclusion_result/Combine_comparision/f1_comparison_bar.png" alt="F1 Score Comparison" width="700"/>
-</p>
+![F1 Score Comparison](Final_Hybrid_model_conclusion_result/Combine_comparision/f1_comparison_bar.png)
 
 ### Per-Class Accuracy Heatmap
 
-<p align="center">
-  <img src="Final_Hybrid_model_conclusion_result/Combine_comparision/perclass_accuracy_heatmap.png" alt="Per-Class Accuracy Heatmap" width="700"/>
-</p>
+![Per-Class Accuracy Heatmap](Final_Hybrid_model_conclusion_result/Combine_comparision/perclass_accuracy_heatmap.png)
 
 ### Per-Class F1-Score Heatmap
 
-<p align="center">
-  <img src="Final_Hybrid_model_conclusion_result/Combine_comparision/perclass_f1_heatmap.png" alt="Per-Class F1 Heatmap" width="700"/>
-</p>
+![Per-Class F1 Heatmap](Final_Hybrid_model_conclusion_result/Combine_comparision/perclass_f1_heatmap.png)
 
 ### Inference Time vs Accuracy
 
-<p align="center">
-  <img src="Final_Hybrid_model_conclusion_result/Combine_comparision/time_vs_accuracy_scatter.png" alt="Time vs Accuracy Scatter" width="700"/>
-</p>
+![Time vs Accuracy Scatter](Final_Hybrid_model_conclusion_result/Combine_comparision/time_vs_accuracy_scatter.png)
 
 ### Parameters vs Accuracy
 
-<p align="center">
-  <img src="Final_Hybrid_model_conclusion_result/Combine_comparision/params_vs_accuracy.png" alt="Parameters vs Accuracy" width="700"/>
-</p>
+![Parameters vs Accuracy](Final_Hybrid_model_conclusion_result/Combine_comparision/params_vs_accuracy.png)
 
 ### Train vs Test Accuracy
 
-<p align="center">
-  <img src="Final_Hybrid_model_conclusion_result/Combine_comparision/train_vs_test_accuracy.png" alt="Train vs Test Accuracy" width="700"/>
-</p>
+![Train vs Test Accuracy](Final_Hybrid_model_conclusion_result/Combine_comparision/train_vs_test_accuracy.png)
 
 ---
 
@@ -406,59 +326,49 @@ upload/
 
 #### Training History
 
-<p align="center">
-  <img src="Final_Hybrid_model_conclusion_result/model_hybrid_result/training_history_combined.png" alt="VQE+QViT Training History" width="800"/>
-</p>
+![VQE+QViT Training History](Final_Hybrid_model_conclusion_result/model_hybrid_result/training_history_combined.png)
 
 #### Confusion Matrix (Normalized)
 
-<p align="center">
-  <img src="Final_Hybrid_model_conclusion_result/model_hybrid_result/confusion_matrix_normalized.png" alt="VQE+QViT Normalized Confusion Matrix" width="600"/>
-</p>
+![VQE+QViT Normalized Confusion Matrix](Final_Hybrid_model_conclusion_result/model_hybrid_result/confusion_matrix_normalized.png)
 
 #### ROC Curves
 
-<p align="center">
-  <img src="Final_Hybrid_model_conclusion_result/model_hybrid_result/roc_curves.png" alt="VQE+QViT ROC Curves" width="600"/>
-</p>
+![VQE+QViT ROC Curves](Final_Hybrid_model_conclusion_result/model_hybrid_result/roc_curves.png)
 
 #### Precision-Recall Curves
 
-<p align="center">
-  <img src="Final_Hybrid_model_conclusion_result/model_hybrid_result/precision_recall_curves.png" alt="VQE+QViT Precision-Recall Curves" width="600"/>
-</p>
+![VQE+QViT Precision-Recall Curves](Final_Hybrid_model_conclusion_result/model_hybrid_result/precision_recall_curves.png)
 
 #### Per-Class Metrics
 
-<p align="center">
-  <img src="Final_Hybrid_model_conclusion_result/model_hybrid_result/per_class_metrics_bar.png" alt="VQE+QViT Per-Class Metrics" width="700"/>
-</p>
+![VQE+QViT Per-Class Metrics](Final_Hybrid_model_conclusion_result/model_hybrid_result/per_class_metrics_bar.png)
 
-#### Accuracy & Loss Slope per Epoch
+#### Accuracy and Loss per Epoch
 
-<p align="center">
-  <img src="Final_Hybrid_model_conclusion_result/model_hybrid_result/accuracy_vs_epoch.png" alt="Accuracy vs Epoch" width="45%"/>
-  <img src="Final_Hybrid_model_conclusion_result/model_hybrid_result/loss_vs_epoch.png" alt="Loss vs Epoch" width="45%"/>
-</p>
+![Accuracy vs Epoch](Final_Hybrid_model_conclusion_result/model_hybrid_result/accuracy_vs_epoch.png)
+
+![Loss vs Epoch](Final_Hybrid_model_conclusion_result/model_hybrid_result/loss_vs_epoch.png)
 
 ---
 
 ### YOLO Detection Samples
 
-<p align="center">
-  <img src="yolo_annotated_output/annotated_Alternaria-leaf-spot-108-_jpg.rf.4f77540aa8b438f60ddde82b8ec9468b.jpg" alt="Alternaria Leaf Spot Detection" width="30%"/>
-  <img src="yolo_annotated_output/annotated_Brown-spot-217-_jpg.rf.c078aee66e164c36dee0273bea6ae290.jpg" alt="Brown Spot Detection" width="30%"/>
-  <img src="yolo_annotated_output/annotated_Frogeye-leaf-spot-111-_jpg.rf.a09daf14fa72d3808539d142eb265b1d.jpg" alt="Frogeye Leaf Spot Detection" width="30%"/>
-</p>
-<p align="center">
-  <img src="yolo_annotated_output/annotated_Powdery-mildew-1261-_jpg.rf.9f6f9d3c36deb88d6895a259c3a9e3d5.jpg" alt="Powdery Mildew Detection" width="30%"/>
-  <img src="yolo_annotated_output/annotated_Rust-1225-_jpg.rf.6c612534fe518fb4cd609ace193c7f89.jpg" alt="Rust Detection" width="30%"/>
-  <img src="yolo_annotated_output/annotated_Scab-1377-_jpg.rf.5e06f070d4c0118dbb9e7d5de305f480.jpg" alt="Scab Detection" width="30%"/>
-</p>
+![Alternaria Leaf Spot Detection](yolo_annotated_output/annotated_Alternaria-leaf-spot-108-_jpg.rf.4f77540aa8b438f60ddde82b8ec9468b.jpg)
+
+![Brown Spot Detection](yolo_annotated_output/annotated_Brown-spot-217-_jpg.rf.c078aee66e164c36dee0273bea6ae290.jpg)
+
+![Frogeye Leaf Spot Detection](yolo_annotated_output/annotated_Frogeye-leaf-spot-111-_jpg.rf.a09daf14fa72d3808539d142eb265b1d.jpg)
+
+![Powdery Mildew Detection](yolo_annotated_output/annotated_Powdery-mildew-1261-_jpg.rf.9f6f9d3c36deb88d6895a259c3a9e3d5.jpg)
+
+![Rust Detection](yolo_annotated_output/annotated_Rust-1225-_jpg.rf.6c612534fe518fb4cd609ace193c7f89.jpg)
+
+![Scab Detection](yolo_annotated_output/annotated_Scab-1377-_jpg.rf.5e06f070d4c0118dbb9e7d5de305f480.jpg)
 
 ---
 
-## ⚙️ Setup & Installation
+## ⚙️ Setup and Installation
 
 ### Prerequisites
 
@@ -476,7 +386,7 @@ pip install scikit-learn xgboost
 # Quantum Computing
 pip install pennylane pennylane-lightning
 
-# Data & Visualization
+# Data and Visualization
 pip install numpy pandas matplotlib seaborn
 pip install Pillow pyyaml tqdm
 
@@ -519,7 +429,7 @@ python models/VQE+QVIT/QVIT-VQE.py
 # Object Detection
 python models/yolo/main_yolo_26.py
 
-# Final Comparison & Analysis
+# Final Comparison and Analysis
 python Final_Hybrid_model_conclusion_result/Combine_comparision/combine.py
 python Final_Hybrid_model_conclusion_result/model_hybrid_result/Hybrid_models_single_result.py
 ```
@@ -537,9 +447,4 @@ python Final_Hybrid_model_conclusion_result/model_hybrid_result/Hybrid_models_si
 
 ---
 
-<p align="center">
-  <b>Built with ❤️ for advancing Quantum Machine Learning in Agricultural AI</b>
-</p>
-#   H y b r i d - Q u a n t u m - m o d e l - c o m p a r i s o n  
- #   H y b r i d - Q u a n t u m - m o d e l - c o m p a r i s o n  
- 
+**Built with ❤️ for advancing Quantum Machine Learning in Agricultural AI**
